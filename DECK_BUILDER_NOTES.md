@@ -11,7 +11,10 @@
 - Collection availability against the global bulk collection.
 - Commander Spellbook server proxy for `/estimate-bracket` + `/find-my-combos`.
 - Live bracket estimate/minimum and combo / almost-combo panels.
-- Manual cEDH intent switch because bracket 5 is a metagame/intention label, not purely a card-list rule.
+- Brackets updated to the December 14, 2026 Commander model: Exhibition, Battlecruiser, Clash, High-Power, Unlimited.
+- The former `cedhIntent` storage field is retained for backward compatibility but the UI now treats it as an optional Bracket 5 / Unlimited intent override. cEDH is included in B5 but is no longer synonymous with it.
+- Game Changers use the official December 14 list and five official categories, including the specific Permanent Fast Mana limits.
+- Intent-sensitive rules are stored explicitly on each Commander deck: planned two-card combos, planned multiple extra turns, mass land denial, and optional Unlimited intent. Detected accidental combos are shown but no longer automatically force Bracket 4.
 
 ## Important
 Commander Spellbook may evolve its response schema. The API proxy intentionally normalizes several known response shapes and degrades gracefully if the service is unavailable.
@@ -26,7 +29,7 @@ Le texte copié contient uniquement les quantités et les noms canoniques des ca
 
 - Combos Commander Spellbook développées : cartes, prérequis, étapes, résultats et pièces manquantes.
 - Les pièces manquantes d'une combo peuvent être ajoutées au deck depuis le panneau d'analyse.
-- Bracket détaillé : Game Changers, combos à deux cartes, locks, extra turns, mass land denial et cartes interdites.
+- Bracket détaillé : Game Changers + catégories, Permanent Fast Mana, combos à deux cartes, locks informatifs, extra turns, mass land denial et cartes interdites.
 - Nouveau panneau Cartes clés / Suggestions : synergie avec le commandant + rôles faibles de la decklist + popularité Commander Scryfall.
 - Les suggestions indiquent si la carte est déjà possédée dans le bulk et peuvent être ajoutées en un clic dans un deck en construction.
 - Les suggestions sont heuristiques et explicables ; elles n'utilisent pas d'API EDHREC privée/non officielle.

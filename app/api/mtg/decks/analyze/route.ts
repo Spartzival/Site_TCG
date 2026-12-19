@@ -1,6 +1,9 @@
 import { NextResponse } from "next/server";
 import { readJsonResponse } from "@/lib/server/read-json-response";
-import { detectOfficialGameChangers } from "@/lib/mtg/game-changers";
+import {
+  detectOfficialGameChangers,
+  detectPermanentFastManaGameChangers,
+} from "@/lib/mtg/game-changers";
 import type {
   CommanderBracket,
   DeckRemoteAnalysis,
@@ -10,9 +13,27 @@ import type {
 
 const SPELLBOOK_BASE = "https://backend.commanderspellbook.com";
 
+const COMMANDER_UNBANNED_DECEMBER_14_2026 = new Set([
+  "griselbrand",
+  "sylvan primordial",
+]);
+
+function removeRecentlyUnbannedCards(cardNames: string[]) {
+  return cardNames.filter(
+    (name) =>
+      !COMMANDER_UNBANNED_DECEMBER_14_2026.has(
+        name.split(/\s+\/\/\s+/)[0]?.trim().toLocaleLowerCase("en") ?? "",
+      ),
+  );
+}
+
 type AnalyzeRequest = {
   commanders?: { card: string; quantity: number }[];
   main?: { card: string; quantity: number }[];
+  unlimitedIntent?: boolean;
+  twoCardComboIntent?: boolean;
+  multipleExtraTurnIntent?: boolean;
+  massLandDenialIntent?: boolean;
 };
 
 type UnknownRecord = Record<string, unknown>;
@@ -189,8 +210,14 @@ function mapBracketTag(tag?: string): CommanderBracket | null {
 
   // Commander Spellbook has historically exposed both human-readable buckets
   // and compact tags. Keep this mapping intentionally conservative.
-  if (normalized.includes("ruthless") || normalized.includes("optimized")) return 4;
   if (
+    normalized.includes("high-power") ||
+    normalized.includes("high power") ||
+    normalized.includes("ruthless") ||
+    normalized.includes("optimized")
+  ) return 4;
+  if (
+    normalized.includes("clash") ||
     normalized.includes("spicy") ||
     normalized.includes("powerful") ||
     normalized.includes("upgraded")
@@ -198,12 +225,14 @@ function mapBracketTag(tag?: string): CommanderBracket | null {
     return 3;
   }
   if (
+    normalized.includes("battlecruiser") ||
     normalized.includes("precon") ||
     normalized.includes("core") ||
     normalized.includes("oddball")
   ) {
     return 2;
   }
+  if (normalized.includes("unlimited") || normalized.includes("cedh")) return 5;
   if (normalized.includes("casual") || normalized.includes("exhibition")) return 1;
 
   return null;
@@ -215,6 +244,7 @@ function buildFindings(raw: unknown): SpellbookBracketFindings {
     bracketTag: readString(record, "bracketTag", "bracket_tag"),
     bannedCards: namesFromField(record, "bannedCards", "banned_cards"),
     gameChangerCards: namesFromField(record, "gameChangerCards", "game_changer_cards"),
+    permanentFastManaGameChangerCards: [],
     massLandDenialCards: namesFromField(
       record,
       "massLandDenialCards",
@@ -247,13 +277,44 @@ function extractFindMyCombos(raw: unknown) {
   };
 }
 
-function minimumBracket(findings: SpellbookBracketFindings): CommanderBracket {
-  if (findings.massLandDenialCards.length > 0) return 4;
-  if (findings.gameChangerCards.length > 3) return 4;
-  if (findings.twoCardCombos.length > 0) return 4;
-  if (findings.lockCombos.length > 0) return 4;
-  if (findings.gameChangerCards.length > 0) return 3;
-  if (findings.extraTurnCards.length > 0) return 2;
+function minimumBracket(
+  findings: SpellbookBracketFindings,
+  intent: Pick<
+    AnalyzeRequest,
+    | "unlimitedIntent"
+    | "twoCardComboIntent"
+    | "multipleExtraTurnIntent"
+    | "massLandDenialIntent"
+  > = {},
+): CommanderBracket {
+  const gameChangers = findings.gameChangerCards.length;
+  const permanentFastMana = findings.permanentFastManaGameChangerCards.length;
+
+  if (intent.unlimitedIntent) return 5;
+
+  // Bracket 5 / Unlimited is where the Bracket 4 restrictions stop applying.
+  if (intent.massLandDenialIntent || findings.massLandDenialCards.length > 0) return 5;
+  if (gameChangers > 6) return 5;
+  if (permanentFastMana > 3) return 5;
+
+  // Bracket 4 allows combos and extra turns, and is the first bracket that
+  // permits Permanent Fast Mana Game Changers.
+  if (permanentFastMana > 0) return 4;
+  if (gameChangers > 3) return 4;
+  if (intent.twoCardComboIntent) return 4;
+  if (intent.multipleExtraTurnIntent) return 4;
+
+  // If the user has not stated an intention either way, apply the official
+  // published heuristic: more than one flat extra-turn card usually signals
+  // an intention to take multiple additional turns. An explicit false wins.
+  if (
+    intent.multipleExtraTurnIntent === undefined &&
+    findings.extraTurnCards.length > 1
+  ) {
+    return 4;
+  }
+
+  if (gameChangers > 0) return 3;
   return 2;
 }
 
@@ -261,10 +322,10 @@ function bracketName(bracket: CommanderBracket) {
   return (
     {
       1: "Exhibition",
-      2: "Core",
-      3: "Upgraded",
-      4: "Optimized",
-      5: "cEDH",
+      2: "Battlecruiser",
+      3: "Clash",
+      4: "High-Power",
+      5: "Unlimited",
     } as const
   )[bracket];
 }
@@ -319,27 +380,55 @@ export async function POST(request: Request) {
     ]);
 
     const findings = buildFindings(bracketRaw);
-    findings.gameChangerCards = Array.from(
-      new Set([...findings.gameChangerCards, ...locallyDetectedGameChangers]),
-    );
+    findings.bannedCards = removeRecentlyUnbannedCards(findings.bannedCards);
+    // The local list is intentionally authoritative for Game Changers. External
+    // services can lag behind a same-day Commander Brackets update.
+    findings.gameChangerCards = locallyDetectedGameChangers;
+    findings.permanentFastManaGameChangerCards =
+      detectPermanentFastManaGameChangers(locallyDetectedGameChangers);
     const combos = extractFindMyCombos(combosRaw);
-    const minimum = minimumBracket(findings);
+    const minimum = minimumBracket(findings, body);
     const apiBracket = mapBracketTag(findings.bracketTag);
-    const estimated = Math.max(apiBracket ?? minimum, minimum) as CommanderBracket;
+    // Keep the remote tag as context, but do not let an older Spellbook bracket
+    // model override the December 14, 2026 official constraints.
+    const estimated = minimum;
 
     const reasons: string[] = [];
     if (findings.gameChangerCards.length) {
       reasons.push(`${findings.gameChangerCards.length} Game Changer(s) détecté(s)`);
     }
-    if (findings.twoCardCombos.length) {
-      reasons.push(`${findings.twoCardCombos.length} combo(s) à deux cartes signalée(s)`);
+    if (findings.permanentFastManaGameChangerCards.length) {
+      reasons.push(
+        `${findings.permanentFastManaGameChangerCards.length} Game Changer(s) Permanent Fast Mana détecté(s)`,
+      );
     }
-    if (findings.massLandDenialCards.length) {
-      reasons.push("Mass land denial détecté");
+    if (findings.twoCardCombos.length) {
+      reasons.push(
+        body.twoCardComboIntent
+          ? `${findings.twoCardCombos.length} combo(s) à deux cartes détectée(s) et intention confirmée`
+          : `${findings.twoCardCombos.length} combo(s) à deux cartes potentielle(s) détectée(s) ; l'intention doit être confirmée`,
+      );
+    }
+    if (findings.massLandDenialCards.length || body.massLandDenialIntent) {
+      reasons.push(
+        body.massLandDenialIntent
+          ? "Intention de mass land denial confirmée"
+          : "Mass land denial détecté",
+      );
     }
     if (findings.lockCombos.length) reasons.push("Lock combo détectée");
-    if (findings.extraTurnCards.length) {
-      reasons.push(`${findings.extraTurnCards.length} carte(s) d'extra turn détectée(s)`);
+    if (findings.extraTurnCards.length || body.multipleExtraTurnIntent) {
+      reasons.push(
+        body.multipleExtraTurnIntent
+          ? "Intention de prendre plusieurs tours supplémentaires confirmée"
+          : `${findings.extraTurnCards.length} carte(s) d'extra turn détectée(s)`,
+      );
+    }
+    if (body.unlimitedIntent) reasons.push("Intention Bracket 5 / Unlimited confirmée");
+    if (apiBracket && apiBracket !== estimated) {
+      reasons.push(
+        `Commander Spellbook suggère encore le Bracket ${apiBracket}; l'estimation locale applique les règles officielles du 14/12/2026.`,
+      );
     }
     if (!reasons.length) reasons.push("Aucun marqueur imposant un bracket supérieur détecté");
 
@@ -359,12 +448,14 @@ export async function POST(request: Request) {
     const fallbackFindings: SpellbookBracketFindings = {
       bannedCards: [],
       gameChangerCards: locallyDetectedGameChangers,
+      permanentFastManaGameChangerCards:
+        detectPermanentFastManaGameChangers(locallyDetectedGameChangers),
       massLandDenialCards: [],
       extraTurnCards: [],
       twoCardCombos: [],
       lockCombos: [],
     };
-    const fallbackMinimum = minimumBracket(fallbackFindings);
+    const fallbackMinimum = minimumBracket(fallbackFindings, body);
     const fallbackReasons = locallyDetectedGameChangers.length
       ? [`${locallyDetectedGameChangers.length} Game Changer(s) officiel(s) détecté(s)`]
       : [];

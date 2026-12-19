@@ -1,10 +1,5 @@
-import MtgAuthGate from "@/components/mtg/auth/MtgAuthGate";
-import MtgPlay from "@/components/mtg/play/MtgPlay";
+import { redirect } from "next/navigation";
 
 export default function MtgPlayPage() {
-  return (
-    <MtgAuthGate>
-      <MtgPlay />
-    </MtgAuthGate>
-  );
+  redirect("/mtg");
 }

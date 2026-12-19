@@ -4,7 +4,7 @@ export type ProjectAccent = {
   glow: string;
 };
 
-export type ProjectTheme = "grimdark" | "oldworld" | "mtg";
+export type ProjectTheme = "grimdark" | "oldworld" | "mtg" | "fracture";
 
 export type CardProject = {
   id: string;

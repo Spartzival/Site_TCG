@@ -1,7 +1,10 @@
 import { NextResponse } from "next/server";
 import { readJsonResponse } from "@/lib/server/read-json-response";
 import { detectCardRoles, type CardRole } from "@/lib/mtg/card-role-analyzer";
-import { detectOfficialGameChangers } from "@/lib/mtg/game-changers";
+import {
+  detectOfficialGameChangers,
+  isPermanentFastManaGameChanger,
+} from "@/lib/mtg/game-changers";
 import {
   normalizeScryfallCard,
   SCRYFALL_HEADERS,
@@ -33,6 +36,7 @@ type RecommendationRequest = {
   roleNeeds?: RoleNeed[];
   bracket?: CommanderBracket | null;
   gameChangerCount?: number;
+  permanentFastManaGameChangerCount?: number;
 };
 
 type ScryfallSearchPayload = {
@@ -245,6 +249,8 @@ export async function POST(request: Request) {
 
     const bracket = body.bracket ?? 2;
     const currentGameChangers = body.gameChangerCount ?? 0;
+    const currentPermanentFastMana =
+      body.permanentFastManaGameChangerCount ?? 0;
 
     const suggestions: DeckCardSuggestion[] = Array.from(candidates.values())
       .map((candidate) => {
@@ -261,7 +267,12 @@ export async function POST(request: Request) {
         const isGameChanger =
           format === "Commander" &&
           detectOfficialGameChangers([candidate.card.name]).length > 0;
-        if (isGameChanger) candidate.score -= bracket <= 3 ? 18 : 0;
+        const isPermanentFastMana =
+          isGameChanger && isPermanentFastManaGameChanger(candidate.card.name);
+
+        if (isGameChanger && bracket <= 2) candidate.score -= 30;
+        else if (isGameChanger && bracket === 3) candidate.score -= 18;
+        if (isPermanentFastMana && bracket <= 3) candidate.score -= 40;
 
         return {
           card: candidate.card,
@@ -275,8 +286,20 @@ export async function POST(request: Request) {
       .filter((suggestion) => {
         if (format === "Standard") return true;
         if (!suggestion.isGameChanger) return true;
+
+        const permanentFastMana = isPermanentFastManaGameChanger(
+          suggestion.card.name,
+        );
+
         if (bracket <= 2) return false;
-        if (bracket === 3 && currentGameChangers >= 3) return false;
+        if (bracket === 3) {
+          if (permanentFastMana) return false;
+          if (currentGameChangers >= 3) return false;
+        }
+        if (bracket === 4) {
+          if (currentGameChangers >= 6) return false;
+          if (permanentFastMana && currentPermanentFastMana >= 3) return false;
+        }
         return true;
       })
       .sort((a, b) => b.score - a.score || a.card.name.localeCompare(b.card.name))

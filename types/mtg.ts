@@ -96,6 +96,13 @@ export type MtgDeck = {
 export type DeckProject = MtgDeck & {
   commanders: DeckCardEntry[];
   cards: DeckCardEntry[];
+  /** Bracket intentions used when the deck list alone cannot encode player intent. */
+  unlimitedIntent?: boolean;
+  twoCardComboIntent?: boolean;
+  multipleExtraTurnIntent?: boolean;
+  massLandDenialIntent?: boolean;
+  // Legacy storage name kept so existing cEDH decks migrate naturally to
+  // unlimitedIntent when loaded by the current UI.
   cedhIntent?: boolean;
   createdAt: string;
   updatedAt: string;
@@ -192,6 +199,7 @@ export type SpellbookBracketFindings = {
   bracketTag?: string;
   bannedCards: string[];
   gameChangerCards: string[];
+  permanentFastManaGameChangerCards: string[];
   massLandDenialCards: string[];
   extraTurnCards: string[];
   twoCardCombos: SpellbookCombo[];

@@ -452,6 +452,9 @@ export default function DeckBuilder({
 
   const format = normalizeDeckFormat(deck.format);
   const isCommander = format === "Commander";
+  // Existing decks may still carry the old cedhIntent field. Treat it as a
+  // legacy Bracket 5 / Unlimited intent until the user edits the deck.
+  const unlimitedIntent = Boolean(deck.unlimitedIntent ?? deck.cedhIntent);
   const local = useMemo(() => analyzeDeckLocally(deck), [deck]);
   const sharedView = Boolean(sharedBy);
   const readOnly = sharedView || deck.status === "active";
@@ -552,6 +555,10 @@ export default function DeckBuilder({
             main: deck.cards
               .filter((entry) => entry.section === "mainboard")
               .map((entry) => ({ card: entry.card.name, quantity: entry.quantity })),
+            unlimitedIntent,
+            twoCardComboIntent: deck.twoCardComboIntent,
+            multipleExtraTurnIntent: deck.multipleExtraTurnIntent,
+            massLandDenialIntent: deck.massLandDenialIntent,
           }),
         });
         if (!controller.signal.aborted) setRemote(payload);
@@ -566,7 +573,15 @@ export default function DeckBuilder({
       window.clearTimeout(timeout);
       controller.abort();
     };
-  }, [deck.commanders, deck.cards, isCommander]);
+  }, [
+    deck.commanders,
+    deck.cards,
+    deck.twoCardComboIntent,
+    deck.multipleExtraTurnIntent,
+    deck.massLandDenialIntent,
+    unlimitedIntent,
+    isCommander,
+  ]);
 
   const deckColorIdentity = useMemo(
     () =>
@@ -620,12 +635,15 @@ export default function DeckBuilder({
                 .map((entry) => entry.card.name),
               roleNeeds: recommendationRoleNeeds,
               bracket: isCommander
-                ? deck.cedhIntent
+                ? unlimitedIntent
                   ? 5
                   : remote?.estimatedBracket ?? deck.bracket ?? 2
                 : null,
               gameChangerCount: isCommander
                 ? remote?.findings.gameChangerCards.length ?? 0
+                : 0,
+              permanentFastManaGameChangerCount: isCommander
+                ? remote?.findings.permanentFastManaGameChangerCards?.length ?? 0
                 : 0,
             }),
           },
@@ -649,13 +667,14 @@ export default function DeckBuilder({
     deck.commanders,
     deck.cards,
     deck.bracket,
-    deck.cedhIntent,
+    unlimitedIntent,
     format,
     isCommander,
     deckColorIdentity,
     recommendationRoleNeeds,
     remote?.estimatedBracket,
     remote?.findings.gameChangerCards.length,
+    remote?.findings.permanentFastManaGameChangerCards?.length,
   ]);
 
   useEffect(() => {
@@ -1162,7 +1181,7 @@ export default function DeckBuilder({
           onMarkReady={() => {
             if (!eligibility.eligible) return;
             const detectedBracket = isCommander
-              ? deck.cedhIntent
+              ? unlimitedIntent
                 ? 5
                 : remote?.estimatedBracket ?? remote?.minimumBracket ?? deck.bracket
               : undefined;
@@ -1171,7 +1190,14 @@ export default function DeckBuilder({
               ...deck,
               status: "active",
               bracket: isCommander ? detectedBracket ?? deck.bracket : undefined,
-              cedhIntent: isCommander ? deck.cedhIntent : undefined,
+              unlimitedIntent: isCommander ? unlimitedIntent : undefined,
+              twoCardComboIntent: isCommander ? deck.twoCardComboIntent : undefined,
+              multipleExtraTurnIntent: isCommander
+                ? deck.multipleExtraTurnIntent
+                : undefined,
+              massLandDenialIntent: isCommander
+                ? deck.massLandDenialIntent
+                : undefined,
               updatedAt: new Date().toISOString(),
             });
           }}
@@ -1577,7 +1603,7 @@ export default function DeckBuilder({
                   <em>
                     {remoteLoading
                       ? "Analyse…"
-                      : `Bracket ${deck.cedhIntent ? 5 : remote?.estimatedBracket ?? remote?.minimumBracket ?? deck.bracket ?? 2}`}
+                      : `Bracket ${unlimitedIntent ? 5 : remote?.estimatedBracket ?? remote?.minimumBracket ?? deck.bracket ?? 2}`}
                   </em>
                 </span>
                 <span className="mtg-analysis-launch-card__arrow">↗</span>
@@ -1721,9 +1747,23 @@ export default function DeckBuilder({
                 <DeckBracketPanel
                   analysis={remote}
                   loading={remoteLoading}
-                  cedhIntent={Boolean(deck.cedhIntent)}
+                  unlimitedIntent={unlimitedIntent}
+                  twoCardComboIntent={Boolean(deck.twoCardComboIntent)}
+                  multipleExtraTurnIntent={Boolean(deck.multipleExtraTurnIntent)}
+                  massLandDenialIntent={Boolean(deck.massLandDenialIntent)}
                   readOnly={readOnly}
-                  onCedhIntentChange={(cedhIntent) => !readOnly && update({ cedhIntent })}
+                  onUnlimitedIntentChange={(value) =>
+                    !readOnly && update({ unlimitedIntent: value })
+                  }
+                  onTwoCardComboIntentChange={(value) =>
+                    !readOnly && update({ twoCardComboIntent: value })
+                  }
+                  onMultipleExtraTurnIntentChange={(value) =>
+                    !readOnly && update({ multipleExtraTurnIntent: value })
+                  }
+                  onMassLandDenialIntentChange={(value) =>
+                    !readOnly && update({ massLandDenialIntent: value })
+                  }
                 />
               )}
 

@@ -46,6 +46,7 @@ export function ProjectSelector({ projects }: ProjectSelectorProps) {
   return (
     <main
       className={`project-selector ${transitioning ? "is-transitioning" : ""}`}
+      data-project-count={projects.length}
     >
       <div className="project-selector__brand" aria-hidden="true">
         <span>G.M.</span>

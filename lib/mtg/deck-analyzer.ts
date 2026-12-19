@@ -16,6 +16,17 @@ import {
 } from "@/lib/mtg/card-identity";
 import { normalizeDeckFormat } from "@/lib/mtg/deck-format";
 
+const COMMANDER_UNBANNED_DECEMBER_14_2026 = new Set([
+  "griselbrand",
+  "sylvan primordial",
+]);
+
+function commanderLegality(card: MtgCard) {
+  const name = primaryCardName(card).toLocaleLowerCase("en");
+  if (COMMANDER_UNBANNED_DECEMBER_14_2026.has(name)) return "legal" as const;
+  return card.legalities?.commander;
+}
+
 const BASIC_LANDS = new Set([
   "Plains",
   "Island",
@@ -123,12 +134,12 @@ export type CommanderEligibilityResult = {
 export function getCommanderEligibility(card: MtgCard): CommanderEligibilityResult {
   const type = primaryCardTypeLine(card);
   const oracle = allCardOracleTexts(card).join("\n") || primaryCardOracleText(card);
-  const commanderLegality = card.legalities?.commander;
+  const legality = commanderLegality(card);
 
-  if (commanderLegality && commanderLegality !== "legal") {
+  if (legality && legality !== "legal") {
     return {
       ok: false,
-      reason: `Cette carte n'est pas légale en Commander (${commanderLegality}).`,
+      reason: `Cette carte n'est pas légale en Commander (${legality}).`,
     };
   }
 
@@ -249,7 +260,9 @@ export function analyzeDeckLocally(deck: DeckProject): DeckLocalAnalysis {
 
   const legalityKey = isCommander ? "commander" : "standard";
   for (const entry of legalityEntries) {
-    const legality = entry.card.legalities?.[legalityKey];
+    const legality = isCommander
+      ? commanderLegality(entry.card)
+      : entry.card.legalities?.[legalityKey];
     if (legality && legality !== "legal") legalityViolations.push(entry.card.name);
 
     const logicalId = logicalCardId(entry.card);
