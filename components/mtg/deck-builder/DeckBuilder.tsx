@@ -559,6 +559,7 @@ export default function DeckBuilder({
             twoCardComboIntent: deck.twoCardComboIntent,
             multipleExtraTurnIntent: deck.multipleExtraTurnIntent,
             massLandDenialIntent: deck.massLandDenialIntent,
+            expectedWinTurn: deck.expectedWinTurn,
           }),
         });
         if (!controller.signal.aborted) setRemote(payload);
@@ -579,6 +580,7 @@ export default function DeckBuilder({
     deck.twoCardComboIntent,
     deck.multipleExtraTurnIntent,
     deck.massLandDenialIntent,
+    deck.expectedWinTurn,
     unlimitedIntent,
     isCommander,
   ]);
@@ -1751,6 +1753,7 @@ export default function DeckBuilder({
                   twoCardComboIntent={Boolean(deck.twoCardComboIntent)}
                   multipleExtraTurnIntent={Boolean(deck.multipleExtraTurnIntent)}
                   massLandDenialIntent={Boolean(deck.massLandDenialIntent)}
+                  expectedWinTurn={deck.expectedWinTurn}
                   readOnly={readOnly}
                   onUnlimitedIntentChange={(value) =>
                     !readOnly && update({ unlimitedIntent: value })
@@ -1763,6 +1766,9 @@ export default function DeckBuilder({
                   }
                   onMassLandDenialIntentChange={(value) =>
                     !readOnly && update({ massLandDenialIntent: value })
+                  }
+                  onExpectedWinTurnChange={(value) =>
+                    !readOnly && update({ expectedWinTurn: value })
                   }
                 />
               )}

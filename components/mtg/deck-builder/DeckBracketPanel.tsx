@@ -11,10 +11,12 @@ type Props = {
   twoCardComboIntent: boolean;
   multipleExtraTurnIntent: boolean;
   massLandDenialIntent: boolean;
+  expectedWinTurn?: number;
   onUnlimitedIntentChange: (value: boolean) => void;
   onTwoCardComboIntentChange: (value: boolean) => void;
   onMultipleExtraTurnIntentChange: (value: boolean) => void;
   onMassLandDenialIntentChange: (value: boolean) => void;
+  onExpectedWinTurnChange: (value: number | undefined) => void;
   readOnly?: boolean;
 };
 
@@ -34,31 +36,31 @@ const EXPECTATIONS: Record<
     title: "Thème et spectacle avant tout",
     description:
       "Deck guidé par le thème, la nouveauté et le divertissement. Pas de Game Changer, pas de combo volontaire à deux cartes, pas de mass land denial et pas d’intention de prendre plusieurs tours supplémentaires.",
-    pace: "Environ 9 tours de mise en place avant de perdre, sauf accord différent de la table.",
+    pace: "≈ 9 tours de mise en place : une fin autour du tour 10 est cohérente, sauf accord différent de la table.",
   },
   2: {
     title: "Battlecruiser",
     description:
       "Plan de jeu cohérent avec une pression initiale modérée. Pas de Game Changer, pas de combo volontaire à deux cartes, pas de mass land denial et pas d’intention de prendre plusieurs tours supplémentaires.",
-    pace: "Environ 8 tours de mise en place avant de perdre.",
+    pace: "≈ 8 tours de mise en place : une fin autour du tour 9 est cohérente.",
   },
   3: {
     title: "Clash",
     description:
       "Deck plus puissant, régulier et interactif. Jusqu’à 3 Game Changers, mais aucun Game Changer Permanent Fast Mana, aucune combo volontaire à deux cartes et pas d’intention de prendre plusieurs tours supplémentaires.",
-    pace: "Environ 7 tours de mise en place avant de perdre.",
+    pace: "≈ 7 tours de mise en place : une fin autour du tour 8 est cohérente.",
   },
   4: {
     title: "High-Power",
     description:
       "Combos et tours supplémentaires sont autorisés. Jusqu’à 6 Game Changers au total, dont au maximum 3 Permanent Fast Mana. Le mass land denial reste hors de ce bracket.",
-    pace: "Environ 5 tours de mise en place avant de perdre.",
+    pace: "≈ 5 tours de mise en place : une fin autour du tour 6 est cohérente.",
   },
   5: {
     title: "Unlimited",
     description:
       "Aucune restriction de bracket. Le deck peut utiliser autant de Game Changers, de fast mana, de combos ou de mass land denial qu’il le souhaite.",
-    pace: "La priorité est la victoire et la partie peut se terminer très vite. Le cEDH appartient à ce bracket, mais tout Bracket 5 n’est pas forcément cEDH.",
+    pace: "Aucun seuil de tour : la priorité est la victoire et la partie peut se terminer très vite. Le cEDH appartient à ce bracket, mais tout Bracket 5 n’est pas forcément cEDH.",
   },
 };
 
@@ -100,10 +102,12 @@ export default function DeckBracketPanel({
   twoCardComboIntent,
   multipleExtraTurnIntent,
   massLandDenialIntent,
+  expectedWinTurn,
   onUnlimitedIntentChange,
   onTwoCardComboIntentChange,
   onMultipleExtraTurnIntentChange,
   onMassLandDenialIntentChange,
+  onExpectedWinTurnChange,
   readOnly = false,
 }: Props) {
   const detected = analysis?.estimatedBracket ?? 2;
@@ -119,6 +123,20 @@ export default function DeckBracketPanel({
   const expectation = EXPECTATIONS[displayed];
 
   const pressureReasons: string[] = [];
+
+  if (typeof expectedWinTurn === "number") {
+    if (expectedWinTurn <= 5) {
+      pressureReasons.push(`Tour de victoire visé : T${expectedWinTurn} ou avant → rythme Bracket 5 / Unlimited.`);
+    } else if (expectedWinTurn <= 7) {
+      pressureReasons.push(`Tour de victoire visé : T${expectedWinTurn} → rythme au minimum Bracket 4 / High-Power.`);
+    } else if (expectedWinTurn === 8) {
+      pressureReasons.push("Tour de victoire visé : T8 → rythme Bracket 3 / Clash.");
+    } else if (expectedWinTurn === 9) {
+      pressureReasons.push("Tour de victoire visé : T9 → rythme Bracket 2 / Battlecruiser.");
+    } else {
+      pressureReasons.push("Tour de victoire visé : T10 ou après → rythme lent ; le thème reste nécessaire pour classer un deck Exhibition.");
+    }
+  }
 
   if (massLandDenialIntent || massLandDenial.length > 0) {
     pressureReasons.push(
@@ -290,6 +308,38 @@ export default function DeckBracketPanel({
           ) : (
             <small>Aucun Game Changer officiel détecté dans la liste du 14 décembre 2026.</small>
           )}
+        </div>
+
+        <div className="mtg-win-turn-control">
+          <div>
+            <span>RYTHME DE LA PARTIE</span>
+            <strong>Tour de victoire habituel</strong>
+            <p>
+              Indique le tour où ce deck peut normalement mettre fin à la partie quand son plan fonctionne.
+              Les attentes officielles correspondent environ à B1 ≈ T10, B2 ≈ T9, B3 ≈ T8 et B4 ≈ T6.
+            </p>
+          </div>
+          <select
+            value={expectedWinTurn ?? ""}
+            disabled={readOnly}
+            onChange={(event) => {
+              const value = event.target.value;
+              onExpectedWinTurnChange(value ? Number(value) : undefined);
+            }}
+            aria-label="Tour de victoire habituel estimé"
+          >
+            <option value="">Inconnu / non défini</option>
+            <option value="4">Tour 4 ou avant</option>
+            <option value="5">Tour 5</option>
+            <option value="6">Tour 6</option>
+            <option value="7">Tour 7</option>
+            <option value="8">Tour 8</option>
+            <option value="9">Tour 9</option>
+            <option value="10">Tour 10 ou après</option>
+          </select>
+          <small>
+            Ce champ influence l’estimation du bracket, mais n’est pas une règle de légalité. Un deck lent n’est pas automatiquement Exhibition : le thème et l’intention de jeu comptent aussi.
+          </small>
         </div>
 
         <div className="mtg-bracket-why">

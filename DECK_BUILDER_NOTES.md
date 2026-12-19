@@ -15,6 +15,7 @@
 - The former `cedhIntent` storage field is retained for backward compatibility but the UI now treats it as an optional Bracket 5 / Unlimited intent override. cEDH is included in B5 but is no longer synonymous with it.
 - Game Changers use the official December 14 list and five official categories, including the specific Permanent Fast Mana limits.
 - Intent-sensitive rules are stored explicitly on each Commander deck: planned two-card combos, planned multiple extra turns, mass land denial, and optional Unlimited intent. Detected accidental combos are shown but no longer automatically force Bracket 4.
+- Pace is also explicit: the user can set the deck’s usual expected game-ending turn. The analyzer maps the December 14, 2026 setup-turn expectations to practical finish windows (B1≈T10, B2≈T9, B3≈T8, B4≈T6; B5 unrestricted). Pace can raise the estimated bracket, but never auto-assigns Exhibition from speed alone.
 
 ## Important
 Commander Spellbook may evolve its response schema. The API proxy intentionally normalizes several known response shapes and degrades gracefully if the service is unavailable.

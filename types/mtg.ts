@@ -101,6 +101,8 @@ export type DeckProject = MtgDeck & {
   twoCardComboIntent?: boolean;
   multipleExtraTurnIntent?: boolean;
   massLandDenialIntent?: boolean;
+  /** Usual turn where the deck expects to be able to end the game. 10 means turn 10 or later. */
+  expectedWinTurn?: number;
   // Legacy storage name kept so existing cEDH decks migrate naturally to
   // unlimitedIntent when loaded by the current UI.
   cedhIntent?: boolean;

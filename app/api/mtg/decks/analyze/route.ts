@@ -34,6 +34,7 @@ type AnalyzeRequest = {
   twoCardComboIntent?: boolean;
   multipleExtraTurnIntent?: boolean;
   massLandDenialIntent?: boolean;
+  expectedWinTurn?: number;
 };
 
 type UnknownRecord = Record<string, unknown>;
@@ -277,6 +278,23 @@ function extractFindMyCombos(raw: unknown) {
   };
 }
 
+function bracketFromExpectedWinTurn(expectedWinTurn?: number): CommanderBracket | null {
+  if (typeof expectedWinTurn !== "number" || !Number.isFinite(expectedWinTurn)) {
+    return null;
+  }
+
+  const turn = Math.max(1, Math.floor(expectedWinTurn));
+
+  // December 14, 2026 expectations are expressed as setup turns before
+  // losing. Converted into a practical "usual game-ending turn" input:
+  // B1 ~ T10, B2 ~ T9, B3 ~ T8, B4 ~ T6, B5 has no floor.
+  // Exhibition is never inferred from pace alone, so slow decks bottom out at B2.
+  if (turn <= 5) return 5;
+  if (turn <= 7) return 4;
+  if (turn === 8) return 3;
+  return 2;
+}
+
 function minimumBracket(
   findings: SpellbookBracketFindings,
   intent: Pick<
@@ -285,37 +303,44 @@ function minimumBracket(
     | "twoCardComboIntent"
     | "multipleExtraTurnIntent"
     | "massLandDenialIntent"
+    | "expectedWinTurn"
   > = {},
 ): CommanderBracket {
   const gameChangers = findings.gameChangerCards.length;
   const permanentFastMana = findings.permanentFastManaGameChangerCards.length;
+  let minimum: CommanderBracket = 2;
 
-  if (intent.unlimitedIntent) return 5;
+  if (intent.unlimitedIntent) minimum = 5;
 
   // Bracket 5 / Unlimited is where the Bracket 4 restrictions stop applying.
-  if (intent.massLandDenialIntent || findings.massLandDenialCards.length > 0) return 5;
-  if (gameChangers > 6) return 5;
-  if (permanentFastMana > 3) return 5;
+  if (intent.massLandDenialIntent || findings.massLandDenialCards.length > 0) minimum = 5;
+  if (gameChangers > 6) minimum = 5;
+  if (permanentFastMana > 3) minimum = 5;
 
   // Bracket 4 allows combos and extra turns, and is the first bracket that
   // permits Permanent Fast Mana Game Changers.
-  if (permanentFastMana > 0) return 4;
-  if (gameChangers > 3) return 4;
-  if (intent.twoCardComboIntent) return 4;
-  if (intent.multipleExtraTurnIntent) return 4;
+  if (minimum < 5 && permanentFastMana > 0) minimum = 4;
+  if (minimum < 5 && gameChangers > 3) minimum = 4;
+  if (minimum < 5 && intent.twoCardComboIntent) minimum = 4;
+  if (minimum < 5 && intent.multipleExtraTurnIntent) minimum = 4;
 
   // If the user has not stated an intention either way, apply the official
   // published heuristic: more than one flat extra-turn card usually signals
   // an intention to take multiple additional turns. An explicit false wins.
   if (
+    minimum < 5 &&
     intent.multipleExtraTurnIntent === undefined &&
     findings.extraTurnCards.length > 1
   ) {
-    return 4;
+    minimum = 4;
   }
 
-  if (gameChangers > 0) return 3;
-  return 2;
+  if (minimum < 3 && gameChangers > 0) minimum = 3;
+
+  const paceMinimum = bracketFromExpectedWinTurn(intent.expectedWinTurn);
+  if (paceMinimum && paceMinimum > minimum) minimum = paceMinimum;
+
+  return minimum;
 }
 
 function bracketName(bracket: CommanderBracket) {
@@ -423,6 +448,20 @@ export async function POST(request: Request) {
           ? "Intention de prendre plusieurs tours supplémentaires confirmée"
           : `${findings.extraTurnCards.length} carte(s) d'extra turn détectée(s)`,
       );
+    }
+    if (typeof body.expectedWinTurn === "number" && Number.isFinite(body.expectedWinTurn)) {
+      const turn = Math.max(1, Math.floor(body.expectedWinTurn));
+      if (turn <= 5) {
+        reasons.push(`Tour de victoire habituel estimé : T${turn} ou avant → rythme Bracket 5 / Unlimited`);
+      } else if (turn <= 7) {
+        reasons.push(`Tour de victoire habituel estimé : T${turn} → rythme au minimum Bracket 4 / High-Power`);
+      } else if (turn === 8) {
+        reasons.push("Tour de victoire habituel estimé : T8 → rythme compatible avec Bracket 3 / Clash");
+      } else if (turn === 9) {
+        reasons.push("Tour de victoire habituel estimé : T9 → rythme compatible avec Bracket 2 / Battlecruiser");
+      } else {
+        reasons.push("Tour de victoire habituel estimé : T10 ou après → rythme lent ; Exhibition n’est pas déduit automatiquement car le thème reste déterminant");
+      }
     }
     if (body.unlimitedIntent) reasons.push("Intention Bracket 5 / Unlimited confirmée");
     if (apiBracket && apiBracket !== estimated) {
